@@ -19,6 +19,7 @@ class Posts implements AbilityGroup
     {
         $this->registerCreatePost();
         $this->registerUpdatePost();
+        $this->registerTrashPost();
     }
 
     private function registerListPosts(): void
@@ -321,6 +322,55 @@ class Posts implements AbilityGroup
                     'readonly'    => false,
                     'destructive' => false,
                     'idempotent'  => true,
+                ],
+                'mcp'         => [
+                    'public' => true,
+                    'type'   => 'tool',
+                ],
+            ],
+            ]
+        );
+    }
+
+    private function registerTrashPost(): void
+    {
+        wp_register_ability(
+            'content-mcp-bridge/trash-post', [
+            'label'               => 'Trash post',
+            'description'         => 'Moves a post or page to the WordPress trash, where it stays restorable from wp-admin until the trash is emptied. Only the given post is trashed, not its translations. Returns the URL the post had, so a redirect can be created for it afterwards.',
+            'category'            => 'content-mcp-bridge',
+            'input_schema'        => [
+                'type'                 => 'object',
+                'properties'           => [
+                    'post_id' => [
+                        'type'        => 'integer',
+                        'description' => 'ID of the post (language version) to trash.',
+                    ],
+                ],
+                'required'             => ['post_id'],
+                'additionalProperties' => false,
+            ],
+            'output_schema'       => [
+                'type'       => 'object',
+                'properties' => [
+                    'id'              => ['type' => 'integer'],
+                    'status'          => ['type' => 'string'],
+                    'previous_status' => ['type' => 'string'],
+                    'previous_url'    => [
+                        'type'        => 'string',
+                        'description' => 'Permalink before trashing. No longer serves the post.',
+                    ],
+                ],
+            ],
+            'execute_callback'    => AuditLog::wrap('content-mcp-bridge/trash-post', [$this, 'trashPost']),
+            'permission_callback' => function (): bool {
+                return current_user_can('edit_posts');
+            },
+            'meta'                => [
+                'annotations' => [
+                    'readonly'    => false,
+                    'destructive' => true,
+                    'idempotent'  => false,
                 ],
                 'mcp'         => [
                     'public' => true,
@@ -770,6 +820,66 @@ class Posts implements AbilityGroup
             'updated_fields' => $updatedFields,
             'slug'           => (string)get_post_field('post_name', $postId),
             'url'            => (string)get_permalink($postId),
+        ];
+    }
+
+    public function trashPost(array $input)
+    {
+        $post = PostGuard::resolve((int)(    $input['post_id'] ?? 0    ), 'delete_post');
+
+        if (is_wp_error($post)) {
+            return $post;
+        }
+
+        $postId         = $post->ID; // phpcs:ignore Zend.NamingConventions.ValidVariableName
+        $previousStatus = (string)$post->post_status; // phpcs:ignore Zend.NamingConventions.ValidVariableName
+
+        if ($previousStatus === 'trash') {
+            return new WP_Error('already_trashed', "Post {$postId} is already in the trash.");
+        }
+
+        // With the trash switched off wp_trash_post() deletes for good.
+        if (!EMPTY_TRASH_DAYS) {
+            return new WP_Error('trash_disabled', 'The trash is disabled on this site (EMPTY_TRASH_DAYS is 0), so the post would be deleted permanently.');
+        }
+
+        foreach (['page_on_front' => 'front page', 'page_for_posts' => 'posts page', 'wp_page_for_privacy_policy' => 'privacy policy page'] as $option => $role) {
+            if ((int)get_option($option) === $postId) {
+                return new WP_Error('post_in_use', "Post {$postId} is the site's {$role} and cannot be trashed.");
+            }
+        }
+
+        // A trashed parent gets a "__trashed" slug, which would change the
+        // URL of every page below it.
+        if (is_post_type_hierarchical($post->post_type)) { // phpcs:ignore Zend.NamingConventions.ValidVariableName
+            $children = get_posts([
+                'post_type'        => $post->post_type, // phpcs:ignore Zend.NamingConventions.ValidVariableName
+                'post_parent'      => $postId,
+                'post_status'      => ['publish', 'private', 'draft', 'pending', 'future'],
+                'fields'           => 'ids',
+                'numberposts'      => -1,
+                'suppress_filters' => true,
+            ]);
+
+            if ($children) {
+                return new WP_Error(
+                    'has_children',
+                    "Post {$postId} has child pages (IDs: ".implode(', ', $children).'). Move or trash them first.'
+                );
+            }
+        }
+
+        $previousUrl = (string)get_permalink($postId);
+
+        if (!wp_trash_post($postId)) {
+            return new WP_Error('post_not_trashed', "Post {$postId} could not be moved to the trash.");
+        }
+
+        return [
+            'id'              => $postId,
+            'status'          => 'trash',
+            'previous_status' => $previousStatus,
+            'previous_url'    => $previousUrl,
         ];
     }
 }

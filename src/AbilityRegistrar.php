@@ -13,6 +13,7 @@ use ContentMcpBridge\Abilities\Menus;
 use ContentMcpBridge\Abilities\PolylangStrings;
 use ContentMcpBridge\Abilities\PostFields;
 use ContentMcpBridge\Abilities\Posts;
+use ContentMcpBridge\Abilities\Redirects;
 use ContentMcpBridge\Abilities\Seo;
 use ContentMcpBridge\Abilities\SiteSettings;
 use ContentMcpBridge\Abilities\Strings;
@@ -58,6 +59,11 @@ class AbilityRegistrar {
 
         if (!empty($enabled['rank_math'])) {
             $this->register(new Seo(), $readOnly);
+        }
+
+        // The setting can outlive the Rank Math module it was enabled for.
+        if (!empty($enabled['rank_math_redirections']) && Settings::isIntegrationDetected('rank_math_redirections')) {
+            $this->register(new Redirects(), $readOnly);
         }
 
         if (!empty($enabled['wpml'])) {

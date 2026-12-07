@@ -77,6 +77,10 @@ class Role {
             $caps[] = 'rank_math_onpage_general';
         }
 
+        if (!empty($settings['integrations']['rank_math_redirections'])) {
+            $caps[] = 'rank_math_redirections';
+        }
+
         if (!empty($settings['integrations']['gravity_forms'])) {
             $caps[] = 'gravityforms_view_entries';
             $caps[] = 'gravityforms_edit_forms';

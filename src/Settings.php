@@ -11,6 +11,7 @@ class Settings {
         'wpml_string_translation' => 'WPML String Translation (theme & plugin strings)',
         'polylang'                => 'Polylang (post, term & string translation)',
         'rank_math'               => 'Rank Math SEO',
+        'rank_math_redirections'  => 'Rank Math redirections (list, create & trash redirects)',
         'acf_fields'              => 'ACF post fields',
         'acf_site_settings'       => 'ACF site settings options page',
         'gravity_forms'           => 'Gravity Forms (forms & entries)',
@@ -84,6 +85,7 @@ class Settings {
             'wpml_string_translation' => Integrations\Wpml::isEnabled() && function_exists('icl_add_string_translation'),
             'polylang'                => function_exists('PLL') && function_exists('pll_get_post'),
             'rank_math'               => class_exists('RankMath'),
+            'rank_math_redirections'  => self::isRankMathRedirectionsActive(),
             'acf_fields'              => function_exists('get_fields'),
             'acf_site_settings'       => function_exists('acf_add_options_page'),
             'gravity_forms'           => class_exists('GFAPI'),
@@ -92,6 +94,16 @@ class Settings {
             'woocommerce_subscriptions' => function_exists('wcs_get_subscriptions') && function_exists('wc_get_orders'),
             default                   => false,
         };
+    }
+
+    private static function isRankMathRedirectionsActive(): bool {
+        if (!class_exists('RankMath') || !class_exists(\RankMath\Redirections\DB::class)) {
+            return false;
+        }
+
+        // Read straight from the option: Rank Math's own module registry
+        // isn't populated yet on every hook this is called from.
+        return in_array('redirections', (array)get_option('rank_math_modules', []), true);
     }
 
     public function registerPage(): void {
@@ -229,7 +241,7 @@ class Settings {
                                     >
                                     <?= esc_html($label); ?>
                                     <?php if (!$detected) { ?>
-                                        <em>(plugin not detected)</em>
+                                        <em>(plugin or module not detected)</em>
                                     <?php } ?>
                                 </label>
                             <?php } ?>

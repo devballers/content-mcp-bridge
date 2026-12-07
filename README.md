@@ -6,6 +6,33 @@ WPML-only), Gravity Forms
 entries) to an MCP client such as Claude, scoped to one WordPress user, a
 chosen set of post types, and whichever integrations you enable.
 
+## Trashing posts
+
+`trash-post` moves a post or page of an enabled post type to the WordPress
+trash (restorable from wp-admin; nothing is deleted permanently) and returns
+the URL it had. It refuses the front page, posts page and privacy policy page,
+pages that still have child pages, and sites where the trash is disabled.
+Only the given language version is trashed.
+
+## Redirects
+
+With the **Rank Math redirections** integration enabled (needs Rank Math's
+Redirections module), the AI Content Editor role gets the
+`rank_math_redirections` capability and the MCP client can:
+
+- `list-redirects` — search existing redirects by source or destination
+- `create-redirect` — 301 (or 302/307) from one exact path to a URL or a
+  published post (`destination_post_id`); an existing redirect for the same
+  source is updated rather than duplicated
+- `trash-redirect` — move a redirect to Rank Math's redirections trash
+
+Sources are exact paths only and never the homepage. Destinations must be on
+the same site; to allow external ones, return `true` from the
+`content_mcp_bridge_allow_external_redirects` filter.
+
+Together these cover moving an article: create the new post, `trash-post` the
+old one, then `create-redirect` from its `previous_url` to the new post.
+
 ## Taxonomy abilities
 
 `list-taxonomies`, `list-terms`, `create-term`, `update-term` (name, slug,
@@ -344,7 +371,7 @@ repository is faster than round-tripping through git:
      accounts with the AI Content Editor role are listed).
    - Choose which post types can be listed/read/edited over MCP, whether
      read-only mode should disable all write abilities, and which detected
-     integrations (WPML, Rank Math, ACF, Elementor, Gravity Forms, WooCommerce Subscriptions) to expose.
+     integrations (WPML, Rank Math, Rank Math redirections, ACF, Elementor, Gravity Forms, WooCommerce Subscriptions) to expose.
    - Once a key and user are both set, the page shows the live **Server
      URL** — paste that into Claude's "Remote MCP server URL" field.
 
