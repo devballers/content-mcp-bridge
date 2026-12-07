@@ -24,7 +24,7 @@ class PostFields implements AbilityGroup {
     private function registerGetPostFields(): void {
         wp_register_ability('content-mcp-bridge/get-post-fields', [
             'label'               => 'Get post ACF fields',
-            'description'         => 'Reads all ACF field values of a post or page, including flexible content sections, buttons (link fields), repeaters and groups. Use this to see the content structure before updating a field.',
+            'description'         => 'Reads all ACF field values of a post or page, including flexible content sections, buttons (link fields), repeaters and groups. Also returns available_fields: every ACF field that applies to the post with its name, type and sub-fields, including fields that have no value yet, as on a newly created post. Use this to see the content structure before updating a field.',
             'category'            => 'content-mcp-bridge',
             'input_schema'        => [
                 'type'                 => 'object',
@@ -42,6 +42,7 @@ class PostFields implements AbilityGroup {
                 'properties' => [
                     'id'     => ['type' => 'integer'],
                     'fields' => ['type' => 'object'],
+                    'available_fields' => ['type' => 'array'],
                 ],
             ],
             'execute_callback'    => AuditLog::wrap('content-mcp-bridge/get-post-fields', [$this, 'getPostFields']),
@@ -133,6 +134,7 @@ class PostFields implements AbilityGroup {
         return [
             'id'     => $post->ID,
             'fields' => (object)(    is_array($fields) ? $fields : []    ),
+            'available_fields' => array_values(array_filter(array_map([$this, 'describeField'], $this->fieldsForPost($post->ID)))),
         ];
     }
 
@@ -169,8 +171,25 @@ class PostFields implements AbilityGroup {
 
         $rootField = acf_maybe_get_field($rootName, $postId, false);
 
+        // ACF finds a field by name through the reference it stores next to
+        // a saved value, so on a post where the field was never saved —
+        // every field of a newly created post — the lookup comes back
+        // empty. The field groups assigned to the post still define it.
         if (!is_array($rootField) || empty($rootField['key'])) {
-            return new WP_Error('unknown_field', "No ACF field named '{$rootName}' on post {$postId}. Check the path against get-post-fields output.");
+            $rootField = null;
+
+            foreach ($this->fieldsForPost($postId) as $candidate) {
+                if (($candidate['name'] ?? '') === $rootName || ($candidate['key'] ?? '') === $rootName) {
+                    $rootField = $candidate;
+                    break;
+                }
+            }
+        }
+
+        if (!is_array($rootField) || empty($rootField['key'])) {
+            $names = implode(', ', array_filter(array_column($this->fieldsForPost($postId), 'name')));
+
+            return new WP_Error('unknown_field', "No ACF field named '{$rootName}' on post {$postId}. Fields available on this post: {$names}.");
         }
 
         if ($parts === []) {
@@ -205,6 +224,78 @@ class PostFields implements AbilityGroup {
             'id'   => $postId,
             'path' => $path,
         ];
+    }
+
+    /**
+     * Every top-level field of the field groups whose location rules match
+     * the post, whether or not the post has a value for it yet.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    private function fieldsForPost(int $postId): array {
+        if (!function_exists('acf_get_field_groups') || !function_exists('acf_get_fields')) {
+            return [];
+        }
+
+        $fields = [];
+
+        foreach ((array)acf_get_field_groups(['post_id' => $postId]) as $group) {
+            foreach ((array)acf_get_fields($group) as $field) {
+                if (is_array($field)) {
+                    $fields[] = $field;
+                }
+            }
+        }
+
+        return $fields;
+    }
+
+    /**
+     * The parts of a field definition a client needs to write a value:
+     * its name, type, choices and nested fields. Layout-only fields (tabs,
+     * messages, accordions) have no name and are left out.
+     *
+     * @param array<string, mixed> $field
+     * @return array<string, mixed>|null
+     */
+    private function describeField(array $field): ?array {
+        $name = (string)(    $field['name'] ?? ''    );
+
+        if ($name === '') {
+            return null;
+        }
+
+        $described = [
+            'name'  => $name,
+            'label' => (string)(    $field['label'] ?? ''    ),
+            'type'  => (string)(    $field['type'] ?? ''    ),
+        ];
+
+        if (!empty($field['required'])) {
+            $described['required'] = true;
+        }
+
+        if (!empty($field['choices']) && is_array($field['choices'])) {
+            $described['choices'] = array_map('strval', array_keys($field['choices']));
+        }
+
+        if (!empty($field['sub_fields']) && is_array($field['sub_fields'])) {
+            $described['sub_fields'] = array_values(array_filter(array_map([$this, 'describeField'], $field['sub_fields'])));
+        }
+
+        if (!empty($field['layouts']) && is_array($field['layouts'])) {
+            $described['layouts'] = [];
+
+            foreach ($field['layouts'] as $layout) {
+                $described['layouts'][] = [
+                    'name'       => (string)(    $layout['name'] ?? ''    ),
+                    'label'      => (string)(    $layout['label'] ?? ''    ),
+                    'sub_fields' => array_values(array_filter(array_map([$this, 'describeField'], (array)(    $layout['sub_fields'] ?? []    )))),
+                ];
+            }
+        }
+
+        return $described;
     }
 
     /**

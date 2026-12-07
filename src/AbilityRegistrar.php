@@ -4,6 +4,7 @@ namespace ContentMcpBridge;
 use ContentMcpBridge\Abilities\AbilityGroup;
 use ContentMcpBridge\Abilities\Diagnostics;
 use ContentMcpBridge\Abilities\Elementor;
+use ContentMcpBridge\Abilities\ElementorLayout;
 use ContentMcpBridge\Abilities\Files;
 use ContentMcpBridge\Abilities\GravityForms;
 use ContentMcpBridge\Abilities\Health;
@@ -81,6 +82,10 @@ class AbilityRegistrar {
 
         if (!empty($enabled['elementor'])) {
             $this->register(new Elementor(), $readOnly);
+        }
+
+        if (!empty($enabled['elementor_layout']) && Settings::isIntegrationDetected('elementor_layout')) {
+            $this->register(new ElementorLayout(), $readOnly);
         }
 
         // The setting can outlive the plugin it was enabled for.

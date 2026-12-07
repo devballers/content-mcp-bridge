@@ -23,10 +23,6 @@ use WP_Error;
  * unchanged.
  */
 class Elementor implements AbilityGroup {
-    private const META_KEY = '_elementor_data';
-
-    private const CSS_META_KEY = '_elementor_css';
-
     /**
      * Widget settings that hold human-readable text. Anything outside this
      * list (URLs, sizes, colors, css ids, structural flags) stays
@@ -65,6 +61,13 @@ class Elementor implements AbilityGroup {
         'highlighted_text',
         'rotating_text',
         'after_text',
+        // Theme widgets (media/content rows, tips, itineraries) label their
+        // small print and buttons with these.
+        'eyebrow',
+        'link_label',
+        'button_label',
+        'primary_label',
+        'secondary_label',
     ];
 
     /**
@@ -87,6 +90,7 @@ class Elementor implements AbilityGroup {
         'list_items',
         'carousel_slides',
         'testimonial_list',
+        'items',
     ];
 
     /**
@@ -226,7 +230,7 @@ class Elementor implements AbilityGroup {
             return $post;
         }
 
-        $tree = $this->readTree($post->ID);
+        $tree = ElementorTree::read($post->ID);
 
         if (is_wp_error($tree)) {
             return $tree;
@@ -297,7 +301,7 @@ class Elementor implements AbilityGroup {
             );
         }
 
-        $tree = $this->readTree($postId);
+        $tree = ElementorTree::read($postId);
 
         if (is_wp_error($tree)) {
             return $tree;
@@ -312,90 +316,26 @@ class Elementor implements AbilityGroup {
             return new WP_Error('unknown_node', "No text node found at '{$path}' on post {$postId}. Check the path against get-elementor-content output.");
         }
 
-        $stored  = $this->isHtml($setting) ? wp_kses_post($value) : sanitize_textarea_field($value);
+        $stored  = $this->holdsHtml($setting, $existing) ? wp_kses_post($value) : sanitize_textarea_field($value);
         $applied = $this->replace($tree, $elementId, $setting, $stored, $repeater, $index);
 
         if (!$applied) {
             return new WP_Error('update_failed', "Could not update '{$path}' on post {$postId}.");
         }
 
-        $written = $this->writeTree($postId, $tree);
+        $written = ElementorTree::write($postId, $tree);
 
         if (is_wp_error($written)) {
             return $written;
         }
 
-        $this->flushCache($postId);
+        ElementorTree::flush($postId);
 
         return [
             'id'    => $postId,
             'path'  => $path,
             'value' => $stored,
         ];
-    }
-
-    /**
-     * Elementor stores the tree as a JSON string inside meta. Reading it
-     * with get_post_meta() rather than Elementor's own document API keeps
-     * this working when the page is edited outside the Elementor editor.
-     *
-     * @return array<int, mixed>|WP_Error
-     */
-    private function readTree(int $postId) {
-        $raw = get_post_meta($postId, self::META_KEY, true);
-
-        if (!is_string($raw) || trim($raw) === '') {
-            return new WP_Error('not_elementor', "Post {$postId} has no Elementor content.");
-        }
-
-        $tree = json_decode($raw, true);
-
-        if (!is_array($tree)) {
-            return new WP_Error('invalid_elementor_data', "The Elementor data on post {$postId} is not valid JSON and was left untouched.");
-        }
-
-        return $tree;
-    }
-
-    /**
-     * Re-encodes with the same flags Elementor itself uses. Unescaped
-     * slashes and unicode matter: re-encoding them differently would
-     * rewrite every string in the tree, turning a one-word edit into a
-     * whole-page diff.
-     *
-     * @param array<int, mixed> $tree
-     * @return true|WP_Error
-     */
-    private function writeTree(int $postId, array $tree) {
-        $json = wp_json_encode($tree, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
-
-        if (!is_string($json)) {
-            return new WP_Error('encode_failed', 'Could not re-encode the Elementor data; the post was left untouched.');
-        }
-
-        // update_post_meta() runs the value through stripslashes, which
-        // would corrupt escaped sequences inside the JSON, so the slashes
-        // are added back first — the same round-trip Elementor performs.
-        update_post_meta($postId, self::META_KEY, wp_slash($json));
-
-        return true;
-    }
-
-    /**
-     * Drops the generated CSS so the next page view regenerates it from the
-     * new content. Without this the edit is stored but stale CSS keeps
-     * rendering the old text in some widgets.
-     */
-    private function flushCache(int $postId): void {
-        delete_post_meta($postId, self::CSS_META_KEY);
-
-        if (class_exists('\Elementor\Plugin')) {
-            $plugin = \Elementor\Plugin::$instance;
-
-            if (isset($plugin->files_manager)) {
-                $plugin->files_manager->clear_cache();
-            }
-        }
     }
 
     /**
@@ -429,7 +369,7 @@ class Elementor implements AbilityGroup {
                         'widget'  => (string)(    $element['widgetType'] ?? $element['elType'] ?? ''    ),
                         'setting' => $key,
                         'value'    => $value,
-                        'is_html'  => $this->isHtml($key),
+                        'is_html'  => $this->holdsHtml($key, $value),
                         'editable' => !in_array($key, self::READ_ONLY_KEYS, true),
                     ];
                 }
@@ -458,7 +398,7 @@ class Elementor implements AbilityGroup {
                                 'widget'  => (string)(    $element['widgetType'] ?? $element['elType'] ?? ''    ),
                                 'setting' => $key,
                                 'value'    => $value,
-                                'is_html'  => $this->isHtml($key),
+                                'is_html'  => $this->holdsHtml($key, $value),
                                 'editable' => !in_array($key, self::READ_ONLY_KEYS, true),
                             ];
                         }
@@ -574,6 +514,16 @@ class Elementor implements AbilityGroup {
         }
 
         return false;
+    }
+
+    /**
+     * Whether a node is rich text: its setting is a known rich-text one, or
+     * the value it holds already carries markup. The second half matters
+     * for widgets this plugin has never heard of, which are free to put a
+     * WYSIWYG editor behind a name like `text` that is plain elsewhere.
+     */
+    private function holdsHtml(string $setting, string $value): bool {
+        return $this->isHtml($setting) || $value !== wp_strip_all_tags($value);
     }
 
     /**

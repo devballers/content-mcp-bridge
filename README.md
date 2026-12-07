@@ -14,6 +14,41 @@ moves every object of the deleted term onto another term first). On a
 multilingual site each ability operates on exactly the language version whose
 ID you pass; deleting a term removes only that language version.
 
+## ACF field abilities
+
+`get-post-fields` returns a post's ACF values and, as `available_fields`, every
+field that applies to the post (name, type, choices, sub-fields, flexible
+layouts) — including fields with no value yet, so a newly created post can be
+filled in. `update-post-field` writes one field by dot-notation path and works
+on posts where the field has never been saved.
+
+## Elementor abilities
+
+Two separate integrations, enabled independently:
+
+**Elementor (page text content)** — `get-elementor-content` lists the text
+nodes of a page and `update-elementor-text` replaces one. Nothing but text can
+be reached this way.
+
+**Elementor blocks** — builds and rearranges the page itself:
+
+- `get-elementor-structure` — the outline of containers, sections, columns and
+  widgets with their ids; with `element_id`, one element's full settings
+- `list-elementor-widgets` — the widget types registered on the site, the
+  theme's own included; with `widget`, the settings that widget accepts
+- `add-elementor-element` — adds a widget or an empty container before, after
+  or inside an existing element. A widget placed at the top level is wrapped
+  in a container (or a one-column section on sites without containers).
+  `create_if_missing` starts a layout on a post that has none
+- `update-elementor-element` — changes settings of one element
+- `move-elementor-element`, `delete-elementor-element`
+
+Settings are checked against the controls the widget's own class registers:
+an unknown setting is refused, and each value is cleaned by its control type
+(text, rich text, link, image, switch, repeater rows). Settings that hold raw
+code — the HTML widget's `html`, custom CSS, custom attributes — and dynamic
+tags cannot be written and have to be set in Elementor.
+
 ## Translation abilities
 
 With the **WPML** integration enabled:
@@ -309,7 +344,7 @@ repository is faster than round-tripping through git:
      accounts with the AI Content Editor role are listed).
    - Choose which post types can be listed/read/edited over MCP, whether
      read-only mode should disable all write abilities, and which detected
-     integrations (WPML, Rank Math, ACF, Gravity Forms, WooCommerce Subscriptions) to expose.
+     integrations (WPML, Rank Math, ACF, Elementor, Gravity Forms, WooCommerce Subscriptions) to expose.
    - Once a key and user are both set, the page shows the live **Server
      URL** — paste that into Claude's "Remote MCP server URL" field.
 
