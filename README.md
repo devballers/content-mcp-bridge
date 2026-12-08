@@ -33,6 +33,36 @@ the same site; to allow external ones, return `true` from the
 Together these cover moving an article: create the new post, `trash-post` the
 old one, then `create-redirect` from its `previous_url` to the new post.
 
+## Navigation menus
+
+With the **Navigation menus** integration enabled, the MCP client can manage
+the site's menus:
+
+- `list-menus` — every menu with its item count, language (WPML) and theme
+  locations, plus the locations the theme offers
+- `get-menu` — one menu's items in display order, with parent and position
+- `create-menu` — a new, empty menu
+- `add-menu-item` — a link to a published post/page of an enabled post type,
+  to a term, or to a custom URL; optionally nested under another item
+  (`parent_id`) and at a given `position` among its siblings
+- `update-menu-item` — label, custom URL, new tab, CSS classes, and moving:
+  `parent_id` and/or `position`; sub-items move along
+- `delete-menu-item` — removes one item (permanent; menu items have no
+  trash). Its sub-items move up a level
+- `set-menu-location` — shows a menu in a theme location and returns the menu
+  it replaced
+
+Deleting a whole menu stays in wp-admin. The AI Content Editor role doesn't
+get `edit_theme_options` for this — the abilities check a capability of their
+own, `content_mcp_bridge_manage_menus`, so the Customizer, widgets and theme
+settings stay closed.
+
+On a WPML site each menu has a language: items must link to content in the
+menu's language, and locations take the default-language menu (translations
+follow). `translate-menu` (WPML integration) still creates the translated
+copy of a menu. Polylang assigns menus to locations per language, so
+`set-menu-location` is refused there.
+
 ## Taxonomy abilities
 
 `list-taxonomies`, `list-terms`, `create-term`, `update-term` (name, slug,
@@ -371,7 +401,7 @@ repository is faster than round-tripping through git:
      accounts with the AI Content Editor role are listed).
    - Choose which post types can be listed/read/edited over MCP, whether
      read-only mode should disable all write abilities, and which detected
-     integrations (WPML, Rank Math, Rank Math redirections, ACF, Elementor, Gravity Forms, WooCommerce Subscriptions) to expose.
+     integrations (navigation menus, WPML, Rank Math, Rank Math redirections, ACF, Elementor, Gravity Forms, WooCommerce Subscriptions) to expose.
    - Once a key and user are both set, the page shows the live **Server
      URL** — paste that into Claude's "Remote MCP server URL" field.
 

@@ -10,6 +10,7 @@ use ContentMcpBridge\Abilities\GravityForms;
 use ContentMcpBridge\Abilities\Health;
 use ContentMcpBridge\Abilities\Media;
 use ContentMcpBridge\Abilities\Menus;
+use ContentMcpBridge\Abilities\Navigation;
 use ContentMcpBridge\Abilities\PolylangStrings;
 use ContentMcpBridge\Abilities\PostFields;
 use ContentMcpBridge\Abilities\Posts;
@@ -64,6 +65,10 @@ class AbilityRegistrar {
         // The setting can outlive the Rank Math module it was enabled for.
         if (!empty($enabled['rank_math_redirections']) && Settings::isIntegrationDetected('rank_math_redirections')) {
             $this->register(new Redirects(), $readOnly);
+        }
+
+        if (!empty($enabled['menus'])) {
+            $this->register(new Navigation(), $readOnly);
         }
 
         if (!empty($enabled['wpml'])) {

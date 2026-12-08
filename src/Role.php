@@ -73,6 +73,12 @@ class Role {
 
         $caps = array_merge($caps, self::taxonomyCapabilities($settings['enabled_post_types']));
 
+        // A capability of our own rather than edit_theme_options, which
+        // would also open the Customizer, widgets and theme settings.
+        if (!empty($settings['integrations']['menus'])) {
+            $caps[] = Abilities\Navigation::CAPABILITY;
+        }
+
         if (!empty($settings['integrations']['rank_math'])) {
             $caps[] = 'rank_math_onpage_general';
         }

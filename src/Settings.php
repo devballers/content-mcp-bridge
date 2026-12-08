@@ -7,6 +7,7 @@ class Settings {
     public const KEY_PATTERN = '/^[A-Za-z0-9-]{32,}$/';
 
     public const INTEGRATIONS = [
+        'menus'                   => 'Navigation menus (create menus; add, edit, reorder & remove menu items)',
         'wpml'                    => 'WPML (post, term & menu translation)',
         'wpml_string_translation' => 'WPML String Translation (theme & plugin strings)',
         'polylang'                => 'Polylang (post, term & string translation)',
@@ -81,6 +82,7 @@ class Settings {
 
     public static function isIntegrationDetected(string $integration): bool {
         return match ($integration) {
+            'menus'                   => true,
             'wpml'                    => Integrations\Wpml::isEnabled(),
             'wpml_string_translation' => Integrations\Wpml::isEnabled() && function_exists('icl_add_string_translation'),
             'polylang'                => function_exists('PLL') && function_exists('pll_get_post'),
