@@ -92,19 +92,23 @@ class Media implements AbilityGroup {
 
     private function registerUploadMedia(): void {
         wp_register_ability('content-mcp-bridge/upload-media', [
-            'label'               => 'Upload media from URL',
-            'description'         => 'Downloads a file from a URL into the media library.',
+            'label'               => 'Upload media',
+            'description'         => 'Adds a file to the media library, either downloaded from a public URL or sent directly as Base64 data. Provide exactly one of url or data.',
             'category'            => 'content-mcp-bridge',
             'input_schema'        => [
                 'type'                 => 'object',
                 'properties'           => [
                     'url'      => [
                         'type'        => 'string',
-                        'description' => 'Public URL of the file to download.',
+                        'description' => 'Public URL of the file to download. Use this or data.',
+                    ],
+                    'data'     => [
+                        'type'        => 'string',
+                        'description' => 'The file content Base64-encoded, optionally as a data URI (data:image/png;base64,…). Use this instead of url when the file has no public URL.',
                     ],
                     'filename' => [
                         'type'        => 'string',
-                        'description' => 'Optional file name override, e.g. hero-image-fi.jpg.',
+                        'description' => 'File name, e.g. hero-image-fi.jpg. Optional with url; recommended with data, where it otherwise is derived from the detected file type.',
                     ],
                     'title'    => [
                         'type'        => 'string',
@@ -123,7 +127,6 @@ class Media implements AbilityGroup {
                         'description' => 'Language of the new media item, e.g. en, fi, sv.',
                     ],
                 ],
-                'required'             => ['url'],
                 'additionalProperties' => false,
             ],
             'output_schema'       => [
@@ -166,13 +169,14 @@ class Media implements AbilityGroup {
                     ],
                     'url'           => [
                         'type'        => 'string',
-                        'description' => 'Public URL of the new file. Must be the same file type as the original.',
+                        'description' => 'Public URL of the new file. Must be the same file type as the original. Use this or data.',
+                    ],
+                    'data'          => [
+                        'type'        => 'string',
+                        'description' => 'The new file content Base64-encoded, optionally as a data URI. Must be the same file type as the original. Use this instead of url when the file has no public URL.',
                     ],
                 ],
-                'required'             => [
-                    'attachment_id',
-                    'url',
-                ],
+                'required'             => ['attachment_id'],
                 'additionalProperties' => false,
             ],
             'output_schema'       => [
@@ -403,26 +407,34 @@ class Media implements AbilityGroup {
         $url      = (string)(    $input['url'] ?? ''    );
         $language = (string)(    $input['language'] ?? ''    );
 
-        if (!wp_http_validate_url($url)) {
-            return new WP_Error('invalid_url', "The URL '{$url}' is not valid or not allowed.");
-        }
-
         if ($language && Multilingual::isEnabled() && !array_key_exists($language, Multilingual::getAllActiveLanguages())) {
             return new WP_Error('invalid_language', "Language '{$language}' is not active on this site.");
         }
 
         $this->loadMediaIncludes();
 
-        $temporaryFile = $this->fetchToTemporaryFile($url);
+        $temporaryFile = $this->sourceToTemporaryFile($input);
 
         if (is_wp_error($temporaryFile)) {
             return $temporaryFile;
         }
 
-        $filename = $input['filename'] ?? rawurldecode(basename((string)wp_parse_url($url, PHP_URL_PATH)));
+        $filename = (string)(    $input['filename'] ?? ''    );
 
-        if (!$filename) {
+        if ($filename === '' && $url !== '') {
+            $filename = rawurldecode(basename((string)wp_parse_url($url, PHP_URL_PATH)));
+        }
+
+        if ($filename === '') {
             $filename = 'upload-'.time();
+        }
+
+        if (pathinfo($filename, PATHINFO_EXTENSION) === '') {
+            $extension = self::detectExtension($temporaryFile);
+
+            if ($extension !== '') {
+                $filename .= '.'.$extension;
+            }
         }
 
         $attachmentId = media_handle_sideload(
@@ -465,7 +477,6 @@ class Media implements AbilityGroup {
 
     public function replaceMediaFile(array $input) {
         $attachmentId = isset($input['attachment_id']) ? (int)$input['attachment_id'] : 0;
-        $url          = (string)(    $input['url'] ?? ''    );
         $attachment   = get_post($attachmentId);
 
         if (!$attachment || $attachment->post_type !== 'attachment') { // phpcs:ignore Zend.NamingConventions.ValidVariableName
@@ -476,10 +487,6 @@ class Media implements AbilityGroup {
             return new WP_Error('permission_denied', 'You do not have permission to replace this media item.');
         }
 
-        if (!wp_http_validate_url($url)) {
-            return new WP_Error('invalid_url', "The URL '{$url}' is not valid or not allowed.");
-        }
-
         $currentPath = get_attached_file($attachmentId);
 
         if (!$currentPath || !file_exists($currentPath)) {
@@ -488,7 +495,7 @@ class Media implements AbilityGroup {
 
         $this->loadMediaIncludes();
 
-        $temporaryFile = $this->fetchToTemporaryFile($url);
+        $temporaryFile = $this->sourceToTemporaryFile($input);
 
         if (is_wp_error($temporaryFile)) {
             return $temporaryFile;
@@ -658,6 +665,87 @@ class Media implements AbilityGroup {
         require_once ABSPATH.'wp-admin/includes/file.php';
         require_once ABSPATH.'wp-admin/includes/media.php';
         require_once ABSPATH.'wp-admin/includes/image.php';
+    }
+
+    /**
+     * Resolves the file source of an upload (exactly one of url or data) into
+     * a temporary file path. Requires loadMediaIncludes() to have run.
+     */
+    private function sourceToTemporaryFile(array $input) {
+        $url  = (string)(    $input['url'] ?? ''    );
+        $data = (string)(    $input['data'] ?? ''    );
+
+        if (($url === '') === ($data === '')) {
+            return new WP_Error('invalid_source', 'Provide exactly one of url or data.');
+        }
+
+        if ($data !== '') {
+            return $this->decodeToTemporaryFile($data);
+        }
+
+        if (!wp_http_validate_url($url)) {
+            return new WP_Error('invalid_url', "The URL '{$url}' is not valid or not allowed.");
+        }
+
+        return $this->fetchToTemporaryFile($url);
+    }
+
+    private function decodeToTemporaryFile(string $data) {
+        if (strncmp($data, 'data:', 5) === 0) {
+            $comma = strpos($data, ',');
+
+            if ($comma === false || stripos(substr($data, 0, $comma), ';base64') === false) {
+                return new WP_Error('invalid_data', 'The data URI must be Base64-encoded (data:<mime>;base64,<content>).');
+            }
+
+            $data = substr($data, $comma + 1);
+        }
+
+        // Tolerate line-wrapped and URL-safe Base64.
+        $data    = strtr((string)preg_replace('/\s+/', '', $data), '-_', '+/');
+        $maxSize = (int)wp_max_upload_size();
+
+        if ($maxSize > 0 && strlen($data) * 3 / 4 > $maxSize + 2) {
+            return new WP_Error('file_too_large', 'The file exceeds the maximum upload size of '.size_format($maxSize).'.');
+        }
+
+        $binary = base64_decode($data, true);
+
+        if ($binary === false || $binary === '') {
+            return new WP_Error('invalid_data', 'The data is not valid Base64. It may have been truncated in transit.');
+        }
+
+        $temporaryFile = wp_tempnam('mcp-upload');
+
+        if (!$temporaryFile || file_put_contents($temporaryFile, $binary) === false) {
+            if ($temporaryFile) {
+                @unlink($temporaryFile);
+            }
+
+            return new WP_Error('write_failed', 'Could not write the uploaded data to a temporary file.');
+        }
+
+        return $temporaryFile;
+    }
+
+    /**
+     * File extension for the detected content type of a file, or '' when unknown.
+     */
+    private static function detectExtension(string $file): string {
+        $mime = wp_get_image_mime($file);
+
+        if (!$mime && function_exists('finfo_open')) {
+            $finfo = finfo_open(FILEINFO_MIME_TYPE);
+            $mime  = $finfo ? finfo_file($finfo, $file) : false;
+        }
+
+        if (!$mime) {
+            return '';
+        }
+
+        $extensions = array_search($mime, wp_get_mime_types(), true);
+
+        return $extensions ? (string)explode('|', $extensions)[0] : '';
     }
 
     private function fetchToTemporaryFile(string $url) {
