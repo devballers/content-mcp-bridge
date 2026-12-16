@@ -87,6 +87,12 @@ class Role {
             $caps[] = 'rank_math_redirections';
         }
 
+        // A capability of our own rather than Yoast's, which would also open
+        // its settings and write abilities.
+        if (!empty($settings['integrations']['yoast'])) {
+            $caps[] = Integrations\Yoast::CAPABILITY;
+        }
+
         if (!empty($settings['integrations']['gravity_forms'])) {
             $caps[] = 'gravityforms_view_entries';
             $caps[] = 'gravityforms_edit_forms';

@@ -33,6 +33,24 @@ the same site; to allow external ones, return `true` from the
 Together these cover moving an article: create the new post, `trash-post` the
 old one, then `create-redirect` from its `previous_url` to the new post.
 
+## Yoast SEO
+
+With the **Yoast SEO** integration enabled, the AI user can call Yoast's own
+read abilities (the plugin registers none itself; which ones exist depends on
+the Yoast version and on the analyses enabled in its settings):
+
+- `yoast-seo/get-post-seo-data` — SEO title, meta description, focus keyphrase
+  and scores of posts, by `post_id`, `permalink` or `title`; limited to the
+  enabled post types
+- `yoast-seo/get-seo-scores`, `get-readability-scores`,
+  `get-inclusive-language-scores` — the most recently modified posts (type
+  `post` only, which has to be enabled). The only parameter is the optional
+  `number_of_posts` (1–100)
+
+Access is read-only. The role gets `content_mcp_bridge_read_yoast_seo` instead
+of Yoast's `wpseo_edit_advanced_metadata` and `wpseo_manage_options`, which
+would also allow changing SEO data and Yoast's settings.
+
 ## Navigation menus
 
 With the **Navigation menus** integration enabled, the MCP client can manage
@@ -401,7 +419,7 @@ repository is faster than round-tripping through git:
      accounts with the AI Content Editor role are listed).
    - Choose which post types can be listed/read/edited over MCP, whether
      read-only mode should disable all write abilities, and which detected
-     integrations (navigation menus, WPML, Rank Math, Rank Math redirections, ACF, Elementor, Gravity Forms, WooCommerce Subscriptions) to expose.
+     integrations (navigation menus, WPML, Rank Math, Rank Math redirections, Yoast SEO, ACF, Elementor, Gravity Forms, WooCommerce Subscriptions) to expose.
    - Once a key and user are both set, the page shows the live **Server
      URL** — paste that into Claude's "Remote MCP server URL" field.
 

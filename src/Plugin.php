@@ -6,6 +6,7 @@ class Plugin {
         new Settings();
         new Role();
         new AbilityRegistrar();
+        new Integrations\Yoast();
         new Server();
     }
 }
