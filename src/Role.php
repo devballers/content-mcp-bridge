@@ -88,9 +88,13 @@ class Role {
         }
 
         // A capability of our own rather than Yoast's, which would also open
-        // its settings and write abilities.
-        if (!empty($settings['integrations']['yoast'])) {
+        // its settings, and writing where only reading was enabled.
+        if (Integrations\Yoast::isReadEnabled()) {
             $caps[] = Integrations\Yoast::CAPABILITY;
+        }
+
+        if (Integrations\Yoast::isWriteEnabled()) {
+            $caps[] = Integrations\Yoast::WRITE_CAPABILITY;
         }
 
         if (!empty($settings['integrations']['gravity_forms'])) {

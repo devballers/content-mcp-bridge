@@ -35,9 +35,11 @@ old one, then `create-redirect` from its `previous_url` to the new post.
 
 ## Yoast SEO
 
-With the **Yoast SEO** integration enabled, the AI user can call Yoast's own
-read abilities (the plugin registers none itself; which ones exist depends on
-the Yoast version and on the analyses enabled in its settings):
+Two separate integrations, enabled independently.
+
+**Yoast SEO** (read-only) opens Yoast's own read abilities to the AI user
+(which ones exist depends on the Yoast version and on the analyses enabled in
+its settings) and adds one for keyphrases:
 
 - `yoast-seo/get-post-seo-data` — SEO title, meta description, focus keyphrase
   and scores of posts, by `post_id`, `permalink` or `title`; limited to the
@@ -47,9 +49,23 @@ the Yoast version and on the analyses enabled in its settings):
   `post` only, which has to be enabled). The only parameter is the optional
   `number_of_posts` (1–100)
 
-Access is read-only. The role gets `content_mcp_bridge_read_yoast_seo` instead
-of Yoast's `wpseo_edit_advanced_metadata` and `wpseo_manage_options`, which
-would also allow changing SEO data and Yoast's settings.
+- `content-mcp-bridge/get-post-keyphrases` — the focus keyphrase and its
+  synonyms
+
+**Yoast SEO editing** includes the above and adds, unless read-only mode is on:
+
+- `yoast-seo/update-post-seo-data` — Yoast's own: SEO title, meta description,
+  canonical, indexing, social and schema fields of a post of an enabled type
+- `content-mcp-bridge/update-post-keyphrases` — `focus_keyphrase` and/or
+  `keyphrase_synonyms` (a list; needs Yoast SEO Premium). Synonyms of related
+  keyphrases are left alone
+
+Yoast calculates scores in the WordPress editor, so a score reflects a change
+made here only after the post is opened and saved there.
+
+The role gets capabilities of this plugin's own instead of Yoast's
+`wpseo_edit_advanced_metadata` and `wpseo_manage_options`: the former would
+allow writing where only reading is enabled, the latter opens Yoast's settings.
 
 ## Navigation menus
 

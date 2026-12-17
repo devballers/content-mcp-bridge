@@ -21,6 +21,8 @@ use ContentMcpBridge\Abilities\Strings;
 use ContentMcpBridge\Abilities\Subscriptions;
 use ContentMcpBridge\Abilities\Taxonomies;
 use ContentMcpBridge\Abilities\Translations;
+use ContentMcpBridge\Abilities\YoastKeyphrases;
+use ContentMcpBridge\Integrations\Yoast;
 
 class AbilityRegistrar {
     public function __construct() {
@@ -65,6 +67,10 @@ class AbilityRegistrar {
         // The setting can outlive the Rank Math module it was enabled for.
         if (!empty($enabled['rank_math_redirections']) && Settings::isIntegrationDetected('rank_math_redirections')) {
             $this->register(new Redirects(), $readOnly);
+        }
+
+        if (Yoast::isEnabled() && Yoast::isReadEnabled()) {
+            $this->register(new YoastKeyphrases(), $readOnly);
         }
 
         if (!empty($enabled['menus'])) {
