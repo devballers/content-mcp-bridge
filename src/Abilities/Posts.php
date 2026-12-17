@@ -134,6 +134,7 @@ class Posts implements AbilityGroup
                     'excerpt'           => ['type' => 'string'],
                     'url'               => ['type' => 'string'],
                     'featured_image_id' => ['type' => 'integer'],
+                    'comment_status'    => ['type' => 'string'],
                     'has_acf_content'   => ['type' => 'boolean'],
                     'terms'             => ['type' => 'object'],
                     'meta'              => ['type' => 'object'],
@@ -205,6 +206,14 @@ class Posts implements AbilityGroup
                     'parent_id' => [
                         'type'        => 'integer',
                         'description' => 'Parent post ID for hierarchical post types.',
+                    ],
+                    'comment_status' => [
+                        'type'        => 'string',
+                        'enum'        => [
+                            'open',
+                            'closed',
+                        ],
+                        'description' => 'Whether comments (on a product: reviews) are allowed. Defaults to the site setting; a WooCommerce product defaults to closed when the WooCommerce products integration is enabled.',
                     ],
                     'meta'      => [
                         'type'        => 'object',
@@ -288,6 +297,14 @@ class Posts implements AbilityGroup
                             'private',
                         ],
                         'description' => 'New post status.',
+                    ],
+                    'comment_status' => [
+                        'type'        => 'string',
+                        'enum'        => [
+                            'open',
+                            'closed',
+                        ],
+                        'description' => 'Whether comments (on a product: reviews) are allowed.',
                     ],
                     'meta'    => [
                         'type'        => 'object',
@@ -461,6 +478,7 @@ class Posts implements AbilityGroup
             'excerpt'           => $post->post_excerpt, // phpcs:ignore Zend.NamingConventions.ValidVariableName
             'url'               => (string)get_permalink($post->ID),
             'featured_image_id' => (int)get_post_thumbnail_id($post->ID),
+            'comment_status'    => $post->comment_status, // phpcs:ignore Zend.NamingConventions.ValidVariableName
             'has_acf_content'   => false,
             'terms'             => new \stdClass(),
             'meta'              => new \stdClass(),
@@ -638,6 +656,14 @@ class Posts implements AbilityGroup
             }
         }
 
+        $commentStatus = $input['comment_status'] ?? '';
+
+        if ($commentStatus === '') {
+            $commentStatus = $postType === 'product' && Settings::isIntegrationActive('woocommerce_products')
+                ? 'closed'
+                : get_default_comment_status($postType);
+        }
+
         $previousLanguage = '';
 
         if ($language && Multilingual::isEnabled()) {
@@ -655,6 +681,7 @@ class Posts implements AbilityGroup
             'post_status'  => $status,
             'post_author'  => get_current_user_id(),
             'post_parent'  => $parentId,
+            'comment_status' => $commentStatus,
             ], true
         );
 
@@ -764,6 +791,11 @@ class Posts implements AbilityGroup
         if (isset($input['status'])) {
             $postFields['post_status'] = $input['status'];
             $updatedFields[]           = 'status';
+        }
+
+        if (isset($input['comment_status'])) {
+            $postFields['comment_status'] = $input['comment_status'];
+            $updatedFields[]              = 'comment_status';
         }
 
         if ($postFields) {

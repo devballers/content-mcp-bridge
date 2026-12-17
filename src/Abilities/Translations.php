@@ -695,7 +695,7 @@ class Translations implements AbilityGroup {
                 $args['slug'] = $slug;
             }
 
-            $updated = wp_update_term($existingId, $taxonomy, $args);
+            $updated = Taxonomies::withHtmlDescriptions(static fn () => wp_update_term($existingId, $taxonomy, $args));
 
             if ($previousLanguage) {
                 Multilingual::switchLanguage($previousLanguage);
@@ -715,11 +715,11 @@ class Translations implements AbilityGroup {
             $slug = sanitize_title($name).'-'.$language;
         }
 
-        $created = wp_insert_term($name, $taxonomy, [
+        $created = Taxonomies::withHtmlDescriptions(static fn () => wp_insert_term($name, $taxonomy, [
             'slug'        => $slug,
             'description' => $description,
             'parent'      => $parentId,
-        ]);
+        ]));
 
         if ($previousLanguage) {
             Multilingual::switchLanguage($previousLanguage);

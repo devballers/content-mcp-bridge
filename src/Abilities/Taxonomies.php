@@ -45,6 +45,32 @@ class Taxonomies implements AbilityGroup {
         return $taxonomyObject;
     }
 
+    /**
+     * WordPress strips paragraphs, headings and lists from term
+     * descriptions saved by a user without unfiltered_html — on every
+     * update, so even a rename would flatten an existing description.
+     * Allows the HTML a post may have instead, as Yoast SEO does in wp-admin.
+     *
+     * @return mixed What the callback returns.
+     */
+    public static function withHtmlDescriptions(callable $callback) {
+        $priority = has_filter('pre_term_description', 'wp_filter_kses');
+
+        if ($priority === false) {
+            return $callback();
+        }
+
+        remove_filter('pre_term_description', 'wp_filter_kses', $priority);
+        add_filter('pre_term_description', 'wp_filter_post_kses', $priority);
+
+        try {
+            return $callback();
+        } finally {
+            remove_filter('pre_term_description', 'wp_filter_post_kses', $priority);
+            add_filter('pre_term_description', 'wp_filter_kses', $priority);
+        }
+    }
+
     public static function resolveTermIds(string $taxonomy, array $terms) {
         $termIds = [];
 
@@ -552,11 +578,11 @@ class Taxonomies implements AbilityGroup {
             Multilingual::switchLanguage($language);
         }
 
-        $created = wp_insert_term($name, $taxonomyObject->name, [
+        $created = self::withHtmlDescriptions(static fn () => wp_insert_term($name, $taxonomyObject->name, [
             'slug'        => (string)(    $input['slug'] ?? ''    ),
             'description' => (string)(    $input['description'] ?? ''    ),
             'parent'      => $parentId,
-        ]);
+        ]));
 
         if ($previousLanguage) {
             Multilingual::switchLanguage($previousLanguage);
@@ -663,7 +689,7 @@ class Taxonomies implements AbilityGroup {
             Multilingual::switchLanguage($language);
         }
 
-        $updated = wp_update_term($termId, $taxonomy, $args);
+        $updated = self::withHtmlDescriptions(static fn () => wp_update_term($termId, $taxonomy, $args));
 
         if ($previousLanguage) {
             Multilingual::switchLanguage($previousLanguage);

@@ -14,6 +14,8 @@ use ContentMcpBridge\Abilities\Navigation;
 use ContentMcpBridge\Abilities\PolylangStrings;
 use ContentMcpBridge\Abilities\PostFields;
 use ContentMcpBridge\Abilities\Posts;
+use ContentMcpBridge\Abilities\Products;
+use ContentMcpBridge\Abilities\ProductTabs;
 use ContentMcpBridge\Abilities\Redirects;
 use ContentMcpBridge\Abilities\Seo;
 use ContentMcpBridge\Abilities\SiteSettings;
@@ -22,6 +24,7 @@ use ContentMcpBridge\Abilities\Subscriptions;
 use ContentMcpBridge\Abilities\Taxonomies;
 use ContentMcpBridge\Abilities\Translations;
 use ContentMcpBridge\Abilities\YoastKeyphrases;
+use ContentMcpBridge\Abilities\YoastSocialImages;
 use ContentMcpBridge\Integrations\Yoast;
 
 class AbilityRegistrar {
@@ -71,6 +74,7 @@ class AbilityRegistrar {
 
         if (Yoast::isEnabled() && Yoast::isReadEnabled()) {
             $this->register(new YoastKeyphrases(), $readOnly);
+            $this->register(new YoastSocialImages(), $readOnly);
         }
 
         if (!empty($enabled['menus'])) {
@@ -103,6 +107,14 @@ class AbilityRegistrar {
 
         if (!empty($enabled['elementor_layout']) && Settings::isIntegrationDetected('elementor_layout')) {
             $this->register(new ElementorLayout(), $readOnly);
+        }
+
+        if (Settings::isIntegrationActive('woocommerce_products')) {
+            $this->register(new Products(), $readOnly);
+        }
+
+        if (Settings::isIntegrationActive('booster_tabs')) {
+            $this->register(new ProductTabs(), $readOnly);
         }
 
         // The setting can outlive the plugin it was enabled for.

@@ -1,7 +1,7 @@
 # Content MCP Bridge
 
 Exposes WordPress content-editing abilities (posts, media, taxonomy terms, ACF
-fields, Rank Math SEO, WPML or Polylang post/term/string translations (menus
+fields, WooCommerce products, Rank Math and Yoast SEO, WPML or Polylang post/term/string translations (menus
 WPML-only), Gravity Forms
 entries) to an MCP client such as Claude, scoped to one WordPress user, a
 chosen set of post types, and whichever integrations you enable.
@@ -44,21 +44,30 @@ its settings) and adds one for keyphrases:
 - `yoast-seo/get-post-seo-data` — SEO title, meta description, focus keyphrase
   and scores of posts, by `post_id`, `permalink` or `title`; limited to the
   enabled post types
+- `yoast-seo/get-term-seo-data` — the same for a term (category, product
+  category, brand) by `term_id` or `permalink`, where the taxonomy belongs to
+  an enabled post type
 - `yoast-seo/get-seo-scores`, `get-readability-scores`,
   `get-inclusive-language-scores` — the most recently modified posts (type
   `post` only, which has to be enabled). The only parameter is the optional
   `number_of_posts` (1–100)
 
-- `content-mcp-bridge/get-post-keyphrases` — the focus keyphrase and its
-  synonyms
+- `content-mcp-bridge/get-post-keyphrases`, `get-term-keyphrases` — the focus
+  keyphrase, its synonyms, and the related keyphrases with theirs
+- `content-mcp-bridge/get-seo-social-images` — the Open Graph and X images of
+  a post or term
 
 **Yoast SEO editing** includes the above and adds, unless read-only mode is on:
 
 - `yoast-seo/update-post-seo-data` — Yoast's own: SEO title, meta description,
   canonical, indexing, social and schema fields of a post of an enabled type
-- `content-mcp-bridge/update-post-keyphrases` — `focus_keyphrase` and/or
-  `keyphrase_synonyms` (a list; needs Yoast SEO Premium). Synonyms of related
-  keyphrases are left alone
+- `yoast-seo/update-term-seo-data` — the same for a term, by `term_id`
+- `content-mcp-bridge/update-post-keyphrases`, `update-term-keyphrases` —
+  `focus_keyphrase`, `keyphrase_synonyms` (a list) and/or `related_keyphrases`
+  (up to four, each with its own `synonyms`). The last two need Yoast SEO
+  Premium, and each list given replaces the current one
+- `content-mcp-bridge/update-seo-social-images` — the Open Graph and X images
+  of a post or term, as media IDs
 
 Yoast calculates scores in the WordPress editor, so a score reflects a change
 made here only after the post is opened and saved there.
@@ -103,7 +112,8 @@ copy of a menu. Polylang assigns menus to locations per language, so
 description, parent) and `delete-term` (optionally with `reassign_to`, which
 moves every object of the deleted term onto another term first). On a
 multilingual site each ability operates on exactly the language version whose
-ID you pass; deleting a term removes only that language version.
+ID you pass; deleting a term removes only that language version. Descriptions
+may contain the same HTML as posts.
 
 ## ACF field abilities
 
@@ -270,6 +280,49 @@ The list lives in config rather than on the settings page deliberately:
 changing what the server URL can read on disk should take access to the
 server itself, not just a wp-admin login.
 
+## WooCommerce products
+
+Products are posts of type `product`: enable that post type to create and edit
+them with the post abilities, and to assign categories and brands through
+`terms` (`product_cat`, `product_brand`). Brands and categories themselves are
+created and edited with the [taxonomy abilities](#taxonomy-abilities). The
+role then gets the shop's `manage_`, `edit_`, `delete_` and
+`assign_product_terms` capabilities.
+
+The **WooCommerce products** integration adds:
+
+- `get-product-details` — gallery, attributes and whether reviews are allowed
+- `update-product-details` — `gallery_image_ids` (the whole gallery in display
+  order), `reviews_allowed`, `attributes` (values, visibility, order) and
+  `remove_attributes`. Values a global attribute doesn't have yet are created;
+  an attribute for one product only needs `custom: true`
+- `list-product-attributes`, `create-product-attribute`,
+  `update-product-attribute` — global attributes, the ones product filters can
+  use. Adding a filter to the shop's layout stays in wp-admin
+- `get-product-term`, `set-product-term-image` — a category or brand with its
+  description and image (logo). For a brand plugin with a taxonomy of its own,
+  add it to the `content_mcp_bridge_term_image_meta` filter as
+  `taxonomy => term meta key`
+
+While it's enabled, products made with `create-post` start with reviews off
+unless `comment_status` is `open`.
+
+## Booster for WooCommerce custom tabs
+
+With the **Booster for WooCommerce custom tabs** integration enabled (needs
+Booster's Product Tabs module with per-product tabs on, and the `product` post
+type enabled):
+
+- `get-product-tabs` — a product's own tabs
+- `update-product-tabs` — adds or changes tabs by number: `title`, `key`,
+  `priority`, `content` (HTML, tables included), `link` and
+  `open_in_new_window`, plus `total_tabs`. A new tab gets the key
+  `local_{number}` and priority 50 (51, 52, …) unless given
+
+Booster's free version allows one tab per product. On a WPML site Booster shows
+the default-language product's tabs on every translation, so those are the
+ones read and written.
+
 ## WooCommerce Subscriptions
 
 With the **WooCommerce Subscriptions** integration enabled, the MCP client can
@@ -435,7 +488,7 @@ repository is faster than round-tripping through git:
      accounts with the AI Content Editor role are listed).
    - Choose which post types can be listed/read/edited over MCP, whether
      read-only mode should disable all write abilities, and which detected
-     integrations (navigation menus, WPML, Rank Math, Rank Math redirections, Yoast SEO, ACF, Elementor, Gravity Forms, WooCommerce Subscriptions) to expose.
+     integrations (navigation menus, WPML, Rank Math, Rank Math redirections, Yoast SEO, ACF, Elementor, Gravity Forms, WooCommerce products, Booster tabs, WooCommerce Subscriptions) to expose.
    - Once a key and user are both set, the page shows the live **Server
      URL** — paste that into Claude's "Remote MCP server URL" field.
 

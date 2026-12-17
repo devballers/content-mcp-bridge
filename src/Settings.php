@@ -13,13 +13,15 @@ class Settings {
         'polylang'                => 'Polylang (post, term & string translation)',
         'rank_math'               => 'Rank Math SEO',
         'rank_math_redirections'  => 'Rank Math redirections (list, create & trash redirects)',
-        'yoast'                   => 'Yoast SEO (read-only SEO data, keyphrases & scores)',
-        'yoast_write'             => 'Yoast SEO editing (change SEO data, indexing settings & keyphrases; includes reading)',
+        'yoast'                   => 'Yoast SEO (read-only SEO data, keyphrases & scores of posts and terms)',
+        'yoast_write'             => 'Yoast SEO editing (change SEO data, keyphrases, social images & indexing settings of posts and terms; includes reading)',
         'acf_fields'              => 'ACF post fields',
         'acf_site_settings'       => 'ACF site settings options page',
         'gravity_forms'           => 'Gravity Forms (forms & entries)',
         'elementor'               => 'Elementor (page text content)',
         'elementor_layout'        => 'Elementor blocks (add, configure, move & delete widgets)',
+        'woocommerce_products'    => 'WooCommerce products (gallery, attributes, reviews, category & brand images; new products start with reviews off)',
+        'booster_tabs'            => 'Booster for WooCommerce custom tabs (per-product tabs, e.g. specifications)',
         'woocommerce_subscriptions' => 'WooCommerce Subscriptions (read-only subscriptions & orders)',
     ];
 
@@ -96,9 +98,19 @@ class Settings {
             'gravity_forms'           => class_exists('GFAPI'),
             'elementor'               => defined('ELEMENTOR_VERSION'),
             'elementor_layout'        => defined('ELEMENTOR_VERSION'),
+            'woocommerce_products'    => function_exists('wc_get_product'),
+            'booster_tabs'            => Abilities\ProductTabs::isAvailable(),
             'woocommerce_subscriptions' => function_exists('wcs_get_subscriptions') && function_exists('wc_get_orders'),
             default                   => false,
         };
+    }
+
+    /**
+     * Enabled and still usable: a setting can outlive the plugin it was
+     * enabled for.
+     */
+    public static function isIntegrationActive(string $integration): bool {
+        return !empty(self::get()['integrations'][$integration]) && self::isIntegrationDetected($integration);
     }
 
     private static function isRankMathRedirectionsActive(): bool {

@@ -16,6 +16,8 @@ class Role {
 
     public function __construct() {
         add_action('admin_init', [self::class, 'sync']);
+        // The first save ever adds the option instead of updating it.
+        add_action('add_option_'.Settings::OPTION_KEY, [self::class, 'sync']);
         add_action('update_option_'.Settings::OPTION_KEY, [self::class, 'sync']);
     }
 
